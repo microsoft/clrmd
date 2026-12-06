@@ -169,6 +169,38 @@ namespace Microsoft.Diagnostics.Runtime.Tests
         }
 
         [Fact]
+        public void SymbolCacheStoreSurfacesOriginalWriteFailure()
+        {
+            using CacheDirectoryScope scope = new();
+            FileSymbolCache cache = new(scope.CacheDirectory);
+
+            using ThrowingReadStream failing = new();
+            Assert.Throws<IOException>(() => cache.Store(failing, "probe/key/file"));
+        }
+
+        [Fact]
+        public void SymbolCacheStoreRetriesAfterFailedWrite()
+        {
+            using CacheDirectoryScope scope = new();
+            FileSymbolCache cache = new(scope.CacheDirectory);
+            const string key = "probe/key/retry";
+
+            using (ThrowingReadStream failing = new())
+                Assert.Throws<IOException>(() => cache.Store(failing, key));
+
+            byte[] bytes = { 1, 2, 3 };
+            using MemoryStream good = new(bytes);
+            string path = cache.Store(good, key);
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+        }
+
+        private sealed class ThrowingReadStream : MemoryStream
+        {
+            public override int Read(byte[] buffer, int offset, int count) => throw new IOException("simulated write failure");
+            public override int Read(Span<byte> buffer) => throw new IOException("simulated write failure");
+        }
+
+        [Fact]
         public void DefaultSymbolCacheDoesNotChangeExistingDataDirectoryPermissions()
         {
             using CacheDirectoryScope scope = new();

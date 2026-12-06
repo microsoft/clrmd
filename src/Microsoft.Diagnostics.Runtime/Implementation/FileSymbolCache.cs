@@ -114,6 +114,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             lock (_writingTo)
             {
                 if (!_writingTo.TryGetValue(fullPath, out currentWrite)
+                    || currentWrite.IsFaulted
                     || (currentWrite is { Status: TaskStatus.RanToCompletion } && !File.Exists(fullPath)))
                 {
                     _writingTo[fullPath] = source.Task;
@@ -141,11 +142,15 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             catch (Exception ex)
             {
                 source.SetException(ex);
+
+                // The failure is rethrown to the caller below; mark it observed so the faulted task
+                // doesn't raise TaskScheduler.UnobservedTaskException when it is finalized.
+                _ = source.Task.Exception;
                 throw;
             }
             finally
             {
-                source.SetResult(0);
+                source.TrySetResult(0);
 
                 // We don't remove the entry from _writingTo.  If we removed it: We could race between checking if a file
                 // exists and Store, meaning two threads see the file is missing, both attempt to store it, one thread
