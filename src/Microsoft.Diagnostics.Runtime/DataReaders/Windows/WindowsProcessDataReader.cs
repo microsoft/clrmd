@@ -53,7 +53,6 @@ namespace Microsoft.Diagnostics.Runtime
                 try
                 {
                     hr = PssCaptureSnapshot(process.Handle, PSS_CAPTURE_FLAGS.PSS_CAPTURE_VA_CLONE, IntPtr.Size == 8 ? 0x0010001F : 0x0001003F, out _snapshotHandle);
-                    GC.KeepAlive(process);
                 }
                 catch (EntryPointNotFoundException ex)
                 {
