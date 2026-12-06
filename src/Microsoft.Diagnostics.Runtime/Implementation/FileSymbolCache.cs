@@ -114,6 +114,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             lock (_writingTo)
             {
                 if (!_writingTo.TryGetValue(fullPath, out currentWrite)
+                    || currentWrite.IsFaulted
                     || (currentWrite is { Status: TaskStatus.RanToCompletion } && !File.Exists(fullPath)))
                 {
                     _writingTo[fullPath] = source.Task;
@@ -141,6 +142,10 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             catch (Exception ex)
             {
                 source.SetException(ex);
+
+                // The failure is rethrown to the caller below; mark it observed so the faulted task
+                // doesn't raise TaskScheduler.UnobservedTaskException when it is finalized.
+                _ = source.Task.Exception;
                 throw;
             }
             finally
