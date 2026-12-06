@@ -145,7 +145,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             }
             finally
             {
-                source.SetResult(0);
+                source.TrySetResult(0);
 
                 // We don't remove the entry from _writingTo.  If we removed it: We could race between checking if a file
                 // exists and Store, meaning two threads see the file is missing, both attempt to store it, one thread
