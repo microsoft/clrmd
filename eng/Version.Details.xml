@@ -3,34 +3,34 @@
   <ProductDependencies>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="10.0.0-beta.26576.111">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="10.0.0-beta.26602.111">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>71dafbffc59cbc91ed75afb59d9f78b0161badce</Sha>
+      <Sha>6b4ae8171d7f5b1b50486304b530129f41902460</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.CodeAnalysis" Version="10.0.0-beta.26576.111">
+    <Dependency Name="Microsoft.DotNet.CodeAnalysis" Version="10.0.0-beta.26602.111">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>71dafbffc59cbc91ed75afb59d9f78b0161badce</Sha>
+      <Sha>6b4ae8171d7f5b1b50486304b530129f41902460</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.CodeAnalysis" Version="5.0.0-2.26576.111">
+    <Dependency Name="Microsoft.CodeAnalysis" Version="5.0.0-2.26602.111">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>71dafbffc59cbc91ed75afb59d9f78b0161badce</Sha>
+      <Sha>6b4ae8171d7f5b1b50486304b530129f41902460</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.CodeAnalysis.CSharp" Version="5.0.0-2.26576.111">
+    <Dependency Name="Microsoft.CodeAnalysis.CSharp" Version="5.0.0-2.26602.111">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>71dafbffc59cbc91ed75afb59d9f78b0161badce</Sha>
+      <Sha>6b4ae8171d7f5b1b50486304b530129f41902460</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.CodeAnalysis.Analyzers" Version="5.0.0-2.26576.111">
+    <Dependency Name="Microsoft.CodeAnalysis.Analyzers" Version="5.0.0-2.26602.111">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>71dafbffc59cbc91ed75afb59d9f78b0161badce</Sha>
+      <Sha>6b4ae8171d7f5b1b50486304b530129f41902460</Sha>
     </Dependency>
     <Dependency Name="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.117">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>71dafbffc59cbc91ed75afb59d9f78b0161badce</Sha>
+      <Sha>6b4ae8171d7f5b1b50486304b530129f41902460</Sha>
     </Dependency>
     <!-- Flows the .NET SDK pin in global.json. Updated automatically by darc. -->
-    <Dependency Name="Microsoft.NET.Sdk" Version="10.0.117-servicing.26576.111">
+    <Dependency Name="Microsoft.NET.Sdk" Version="10.0.117-servicing.26602.111">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>71dafbffc59cbc91ed75afb59d9f78b0161badce</Sha>
+      <Sha>6b4ae8171d7f5b1b50486304b530129f41902460</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>
