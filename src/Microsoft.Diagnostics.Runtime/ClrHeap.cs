@@ -1399,7 +1399,7 @@ namespace Microsoft.Diagnostics.Runtime
         public ClrType? GetTypeByName(string name)
         {
             // Search TypeDef maps across all modules (finds typedefs like System.String).
-            ClrType? result = Runtime.EnumerateModules().OrderBy(m => m.Name ?? "").Select(m => GetTypeByName(m, name)).Where(r => r != null).FirstOrDefault();
+            ClrType? result = Runtime.EnumerateModulesInLookupOrder().Select(m => GetTypeByName(m, name)).Where(r => r != null).FirstOrDefault();
 
             // Fallback: search all already-constructed types in the cache.  This finds
             // generic instantiations (e.g. LinkedListNode<System.String>) that are not
