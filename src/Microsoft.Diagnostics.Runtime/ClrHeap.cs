@@ -1592,7 +1592,7 @@ namespace Microsoft.Diagnostics.Runtime
         /// </summary>
         private ClrType? FindClosedGenericInModule(ulong moduleAddress, string normalizedName)
         {
-            foreach (ClrType cached in _typeFactory.EnumerateCachedTypes())
+            foreach (ClrType cached in _typeFactory.EnumerateModuleCandidates(moduleAddress))
             {
                 if (cached.Module?.Address == moduleAddress && cached.Name == normalizedName)
                     return cached;

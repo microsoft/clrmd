@@ -27,6 +27,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
         private readonly bool _dumpReader;
         // Immutable membership and order only; publish and invalidate under the _types lock.
         private IReadOnlyList<ClrType>? _orderedSnapshot;
+        private ILookup<ulong, ClrType>? _moduleCandidates;
         private readonly ClrType _objectType;
         private Dictionary<ulong, ClrModule>? _modules;
         private ClrModule? _errorModule;
@@ -48,7 +49,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
 
             _objectType = CreateSystemType(_heap, _heap.Runtime.BaseClassLibrary, _gcInfo.ObjectMethodTable, "System.Object") ?? throw new InvalidDataException("Could not create Object type.");
             _types = new() { { _gcInfo.ObjectMethodTable, _objectType } };
-            _orderedSnapshot = null;
+            InvalidateSnapshots();
         }
 
         public ClrType CreateFreeType() => CreateSystemType(_heap, _heap.Runtime.BaseClassLibrary, _gcInfo.FreeMethodTable, "Free") ?? throw new InvalidDataException("Could not create Free type.");
@@ -116,7 +117,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             lock (_types)
             {
                 _types[mt] = result;
-                _orderedSnapshot = null;
+                InvalidateSnapshots();
             }
 
             return result;
@@ -168,7 +169,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
                     if (!_types.TryGetValue(mt, out winner))
                     {
                         _types[mt] = result;
-                        _orderedSnapshot = null;
+                        InvalidateSnapshots();
                         winner = result;
                     }
                 }
@@ -229,6 +230,25 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
 
                 return _types.Values.ToArray();
             }
+        }
+
+        // Restrict the original order to one module. Names are still read and compared by the caller.
+        public IEnumerable<ClrType> EnumerateModuleCandidates(ulong moduleAddress)
+        {
+            lock (_types)
+            {
+                if (!_dumpReader || !_options.CacheTypes)
+                    return _types.Values.ToArray();
+
+                _moduleCandidates ??= _types.Values.Where(t => t.Module is not null).ToLookup(t => t.Module.Address);
+                return _moduleCandidates[moduleAddress];
+            }
+        }
+
+        private void InvalidateSnapshots()
+        {
+            _orderedSnapshot = null;
+            _moduleCandidates = null;
         }
 
         public ClrType? GetOrCreateTypeFromSignature(ClrModule module, SigParser parser, IEnumerable<ClrGenericParameter> typeParameters, IEnumerable<ClrGenericParameter> methodParameters, IReadOnlyList<ClrType?>? concreteTypeArgs = null)
