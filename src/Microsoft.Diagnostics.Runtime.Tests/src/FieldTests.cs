@@ -10,6 +10,41 @@ namespace Microsoft.Diagnostics.Runtime.Tests
 {
     public class FieldTests
     {
+        private sealed class CountingField(ClrType owner, ClrElementType element)
+            : ClrField(owner, null, owner.Helpers, new AbstractDac.FieldInfo { ElementType = element })
+        {
+            public int TypeReads { get; private set; }
+
+            public override ClrType Type
+            {
+                get
+                {
+                    TypeReads++;
+                    return ContainingType;
+                }
+            }
+        }
+
+        [Fact]
+        public void FixedSizeFieldsDoNotResolveTheirType()
+        {
+            using DataTarget target = TestTargets.Types.LoadFullDump();
+            using ClrRuntime runtime = target.ClrVersions.Single().CreateRuntime();
+            ClrType owner = runtime.Heap.ObjectType;
+            var reference = new CountingField(owner, ClrElementType.Class);
+            var primitive = new CountingField(owner, ClrElementType.Int32);
+
+            Assert.Equal(target.DataReader.PointerSize, reference.Size);
+            Assert.Equal(sizeof(int), primitive.Size);
+            Assert.Equal(0, reference.TypeReads);
+            Assert.Equal(0, primitive.TypeReads);
+            Assert.Same(owner, reference.Type);
+
+            var inline = new CountingField(owner, ClrElementType.Struct);
+            _ = inline.Size;
+            Assert.Equal(1, inline.TypeReads);
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

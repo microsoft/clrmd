@@ -6,11 +6,13 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using Microsoft.Diagnostics.Runtime.AbstractDac;
 using Microsoft.Diagnostics.Runtime.DacImplementation;
+using Microsoft.Diagnostics.Runtime.Implementation;
 using Microsoft.Diagnostics.Runtime.Interfaces;
 using Microsoft.Diagnostics.Runtime.StressLogs;
 
@@ -418,6 +420,10 @@ namespace Microsoft.Diagnostics.Runtime
         /// </summary>
         public IEnumerable<ClrModule> EnumerateModules() => GetAppDomainData().Modules;
 
+        internal IEnumerable<ClrModule> EnumerateModulesInLookupOrder() =>
+            GetAppDomainData().InLookupOrder(DataTarget.CacheOptions.CacheTypes &&
+                                            DataTarget.DataReader is IDumpFileMemorySource or LockFreeMmfDataReader);
+
         /// <summary>
         /// Enumerates all native heaps that CLR has allocated.  This method is used to give insights into
         /// what native memory ranges are owned by CLR.  For example, this is the information enumerated
@@ -672,11 +678,35 @@ namespace Microsoft.Diagnostics.Runtime
 
         private sealed class DomainAndModules
         {
+            private sealed class LookupOrder(CultureInfo culture, ReadOnlyCollection<ClrModule> modules)
+            {
+                internal readonly CultureInfo Culture = culture;
+                internal readonly ReadOnlyCollection<ClrModule> Modules = modules;
+            }
+
+            private volatile LookupOrder? _lookupOrder;
+
             public ClrAppDomain? SystemDomain { get; }
             public ClrAppDomain? SharedDomain { get; }
             public ImmutableArray<ClrAppDomain> AppDomains { get; }
             public ReadOnlyCollection<ClrModule> Modules { get; }
             public ClrModule? BaseClassLibrary { get; }
+
+            internal IEnumerable<ClrModule> InLookupOrder(bool allowReuse)
+            {
+                IOrderedEnumerable<ClrModule> Sort() => Modules.OrderBy(m => m.Name ?? "");
+
+                CultureInfo culture = CultureInfo.CurrentCulture;
+                if (!allowReuse || !culture.IsReadOnly || culture.GetType() != typeof(CultureInfo))
+                    return Sort();
+
+                // This inventory is replaced on flush. Publish the exact culture and its stable sort together.
+                LookupOrder? order = _lookupOrder;
+                if (order is null || !ReferenceEquals(order.Culture, culture))
+                    _lookupOrder = order = new(culture, Array.AsReadOnly(Sort().ToArray()));
+
+                return order.Modules;
+            }
 
             internal ClrAppDomain? GetDomainByAddress(ulong address)
             {
