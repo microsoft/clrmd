@@ -24,6 +24,9 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
         private readonly DumpMapNameCache? _mapNames;
         private volatile ClrType?[]? _basicTypes;
         private readonly Dictionary<ulong, ClrType> _types = new();
+        private readonly bool _dumpReader;
+        // Immutable membership and order only; publish and invalidate under the _types lock.
+        private IReadOnlyList<ClrType>? _orderedSnapshot;
         private readonly ClrType _objectType;
         private Dictionary<ulong, ClrModule>? _modules;
         private ClrModule? _errorModule;
@@ -35,6 +38,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             _typeHelpers = typeHelpers;
             _options = heap.Runtime.DataTarget.CacheOptions;
             _gcInfo = gcInfo;
+            _dumpReader = heap.Runtime.DataTarget.DataReader is IDumpFileMemorySource or LockFreeMmfDataReader;
             if (typeHelpers is DacTypeHelpers dac && heap.Runtime.DataTarget.DataReader is IDumpFileMemorySource or LockFreeMmfDataReader
                 && _options.CacheTypes && _options.CacheTypeNames == StringCaching.Cache)
                 _mapNames = new(dac.GetTypeName);
@@ -44,6 +48,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
 
             _objectType = CreateSystemType(_heap, _heap.Runtime.BaseClassLibrary, _gcInfo.ObjectMethodTable, "System.Object") ?? throw new InvalidDataException("Could not create Object type.");
             _types = new() { { _gcInfo.ObjectMethodTable, _objectType } };
+            _orderedSnapshot = null;
         }
 
         public ClrType CreateFreeType() => CreateSystemType(_heap, _heap.Runtime.BaseClassLibrary, _gcInfo.FreeMethodTable, "Free") ?? throw new InvalidDataException("Could not create Free type.");
@@ -109,7 +114,10 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
 
             // Regardless of caching options, we always cache important system types and basic types
             lock (_types)
+            {
                 _types[mt] = result;
+                _orderedSnapshot = null;
+            }
 
             return result;
         }
@@ -160,6 +168,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
                     if (!_types.TryGetValue(mt, out winner))
                     {
                         _types[mt] = result;
+                        _orderedSnapshot = null;
                         winner = result;
                     }
                 }
@@ -215,6 +224,9 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
         {
             lock (_types)
             {
+                if (_dumpReader && _options.CacheTypes)
+                    return _orderedSnapshot ??= Array.AsReadOnly(_types.Values.ToArray());
+
                 return _types.Values.ToArray();
             }
         }
