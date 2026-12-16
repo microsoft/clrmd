@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Microsoft.Diagnostics.Runtime.AbstractDac;
+using Microsoft.Diagnostics.Runtime.DacImplementation;
 using Microsoft.Diagnostics.Runtime.Utilities;
 
 namespace Microsoft.Diagnostics.Runtime.Implementation
@@ -20,6 +21,7 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
         private readonly IAbstractTypeHelpers _typeHelpers;
         private readonly CacheOptions _options;
         private readonly GCState _gcInfo;
+        private readonly DumpMapNameCache? _mapNames;
         private volatile ClrType?[]? _basicTypes;
         private readonly Dictionary<ulong, ClrType> _types = new();
         private readonly ClrType _objectType;
@@ -33,6 +35,9 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             _typeHelpers = typeHelpers;
             _options = heap.Runtime.DataTarget.CacheOptions;
             _gcInfo = gcInfo;
+            if (typeHelpers is DacTypeHelpers dac && heap.Runtime.DataTarget.DataReader is IDumpFileMemorySource or LockFreeMmfDataReader
+                && _options.CacheTypes && _options.CacheTypeNames == StringCaching.Cache)
+                _mapNames = new(dac.GetTypeName);
 
             if (_gcInfo.ObjectMethodTable == 0)
                 throw new InvalidDataException("Debugging layer reported ObjectMethodTable of 0.");
@@ -66,7 +71,10 @@ namespace Microsoft.Diagnostics.Runtime.Implementation
             return stringType;
         }
 
-        public string? GetTypeName(ulong module, ulong mt, int token) => DacNameParser.Parse(_typeHelpers.GetTypeName(module, mt, token));
+        public string? GetTypeName(ulong module, ulong mt, int token) =>
+            _mapNames is not null && _options.CacheTypes && _options.CacheTypeNames == StringCaching.Cache
+                ? _mapNames.GetName(module, mt, token)
+                : DacNameParser.Parse(_typeHelpers.GetTypeName(module, mt, token));
 
         public ClrType ObjectType => _objectType;
 

@@ -100,17 +100,17 @@ namespace Microsoft.Diagnostics.Runtime.DacImplementation
             return (flags & enum_flag_HasFinalizer) != 0;
         }
 
-        public string? GetTypeName(ulong module, ulong methodTable, int token)
+        public string? GetTypeName(ulong module, ulong methodTable, int token) => GetTypeName(module, methodTable, token, out _);
+
+        internal string? GetTypeName(ulong module, ulong methodTable, int token, out bool fromMethodTable)
         {
             string? name;
             lock (_sos.SyncRoot)
             {
                 name = _sos.GetMethodTableName(ClrDataAddress.FromTargetAddress(methodTable, _target));
             }
-            if (string.IsNullOrWhiteSpace(name) || name == UnloadedTypeName)
-                return GetTypeByToken(module, token);
-
-            if (name == UnloadedTypeName)
+            fromMethodTable = !string.IsNullOrWhiteSpace(name) && name != UnloadedTypeName;
+            if (!fromMethodTable)
                 return GetTypeByToken(module, token);
 
             name = DacNameParser.Parse(name);
