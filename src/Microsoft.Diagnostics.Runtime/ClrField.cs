@@ -222,7 +222,7 @@ namespace Microsoft.Diagnostics.Runtime
         /// <summary>
         /// Gets the size of this field.
         /// </summary>
-        public int Size => GetSize(Type, ElementType, ContainingType.Module.DataReader.PointerSize);
+        public int Size => GetSize(ElementType == ClrElementType.Struct ? Type : null, ElementType, ContainingType.Module.DataReader.PointerSize);
 
         /// <summary>
         /// Attributes of this field;
