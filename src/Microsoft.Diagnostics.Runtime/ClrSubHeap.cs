@@ -40,22 +40,26 @@ namespace Microsoft.Diagnostics.Runtime
 
             if (FinalizationPointers.Length == 6)
             {
-                // Pre-Regions
+                // No pinned object heap
                 FinalizerQueueObjects = new(FinalizationPointers[0], FinalizationPointers[5]);
                 FinalizerQueueRoots = new(FinalizationPointers[3], FinalizationPointers[5]);
             }
             else
             {
-                // GC-Regions
+                // With pinned object heap
                 FinalizerQueueObjects = new(FinalizationPointers[0], FinalizationPointers[6]);
                 FinalizerQueueRoots = new(FinalizationPointers[4], FinalizationPointers[6]);
             }
 
-            // These are stored in reverse order
+            // These are stored in reverse order.  The pinned object heap adds a
+            // seventh pointer at the front (POH, LOH, gen 2, gen 1, gen 0, critical,
+            // ready), so index from the end of the array.
             ImmutableArray<MemoryRange>.Builder builder = ImmutableArray.CreateBuilder<MemoryRange>(3);
-            builder.Add(CreateMemoryRangeCarefully(FinalizationPointers[2], FinalizationPointers[3]));
-            builder.Add(CreateMemoryRangeCarefully(FinalizationPointers[1], FinalizationPointers[2]));
-            builder.Add(CreateMemoryRangeCarefully(FinalizationPointers[0], FinalizationPointers[1]));
+            int pointerCount = FinalizationPointers.Length;
+            for (int generation = 0; generation < 3; generation++)
+            {
+                builder.Add(CreateMemoryRangeCarefully(FinalizationPointers[pointerCount - 4 - generation], FinalizationPointers[pointerCount - 3 - generation]));
+            }
             GenerationalFinalizableObjects = builder.MoveToImmutable();
 
             HasRegions = GenerationTable.Length >= 2 && GenerationTable[0].StartSegment != GenerationTable[1].StartSegment;
