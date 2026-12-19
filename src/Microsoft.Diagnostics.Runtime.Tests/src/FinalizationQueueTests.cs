@@ -37,6 +37,26 @@ namespace Microsoft.Diagnostics.Runtime.Tests
             Assert.Equal(0, stats.C);
         }
 
+        [Fact]
+        public void TestGenerationalFinalizableObjects()
+        {
+            using DataTarget dt = TestTargets.FinalizationQueue.LoadFullDump(false);
+            using ClrRuntime runtime = dt.ClrVersions.Single().CreateRuntime();
+            foreach (ClrSubHeap subHeap in runtime.Heap.SubHeaps)
+            {
+                int count = subHeap.FinalizationPointers.Length;
+                Assert.True(count >= 4, $"Unexpected finalization pointer count {count}.");
+                Assert.Equal(3, subHeap.GenerationalFinalizableObjects.Length);
+                for (int generation = 0; generation < 3; generation++)
+                {
+                    ulong start = subHeap.FinalizationPointers[count - 4 - generation];
+                    ulong stop = subHeap.FinalizationPointers[count - 3 - generation];
+                    MemoryRange expected = start <= stop ? new(start, stop) : default;
+                    Assert.Equal(expected, subHeap.GenerationalFinalizableObjects[generation]);
+                }
+            }
+        }
+
         private static Stats GetStats(IEnumerable<ClrObject> objs)
         {
             Stats stats = new();
