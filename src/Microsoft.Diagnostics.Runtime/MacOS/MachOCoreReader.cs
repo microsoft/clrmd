@@ -36,7 +36,7 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
 
         public Architecture Architecture => _core.Architecture;
 
-        public int ProcessId { get; }
+        public int ProcessId => (int)_core.ProcessId;
 
         public unsafe MachOCoreReader(string displayName, Stream stream, bool leaveOpen, DataTargetLimits? limits = null)
         {

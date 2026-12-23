@@ -62,7 +62,7 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
             _stream = stream;
             _leaveOpen = leaveOpen;
 
-            Dictionary<ulong, uint> threadIds = new();
+            List<SpecialThreadInfoEntry> threadEntries = new();
             List<thread_state_t> contexts = new();
             List<MachOSegment> segments = new((int)_header.NumberCommands);
             Span<byte> stateBuffer = stackalloc byte[1024];
@@ -108,11 +108,11 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                                 if (threadInfo.NumberThreadEntries > _limits.MaxThreads)
                                     throw new InvalidDataException($"Mach-O file '{displayName}' reports {threadInfo.NumberThreadEntries} thread entries, which exceeds the maximum of {_limits.MaxThreads}.");
 
+                                // A dump has one; the last wins, so that repeated ones do not add up past the limit.
+                                threadEntries.Clear();
+                                ProcessId = threadInfo.ProcessId;
                                 for (int j = 0; j < threadInfo.NumberThreadEntries; j++)
-                                {
-                                    SpecialThreadInfoEntry threadEntry = Read<SpecialThreadInfoEntry>(stream);
-                                    threadIds[threadEntry.StackPointer] = threadEntry.ThreadId;
-                                }
+                                    threadEntries.Add(Read<SpecialThreadInfoEntry>(stream));
                             }
                         }
                         else
@@ -123,6 +123,7 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
 
                     case LoadCommandType.Thread:
                         thread_state_t threadState = default;
+                        bool hasState = false;
                         while (stream.Position < next)
                         {
                             if (next - stream.Position < 8)
@@ -139,7 +140,15 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                             uint flavor = Read<uint>(stream);
                             uint count = Read<uint>(stream);
                             if (count > (ulong)(next - stream.Position) / sizeof(uint))
+                            {
+                                // createdump of .NET 10 and 11 writes a struct that has 8 bytes of alignment in front of
+                                // the arm64 NEON state. That state is read 8 bytes early, which leaves 8 bytes behind it
+                                // that can hold anything.
+                                if (hasState)
+                                    break;
+
                                 throw new InvalidDataException("Mach-O thread state exceeds its load command.");
+                            }
 
                             long stateEnd = stream.Position + (long)count * sizeof(uint);
                             if (Architecture == Architecture.X64 && flavor is Native.x86_THREAD_STATE or Native.x86_FLOAT_STATE or Native.x86_DEBUG_STATE or Native.x86_AVX_STATE or Native.x86_AVX512_STATE)
@@ -187,6 +196,7 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                                 }
                             }
                             stream.Position = stateEnd;
+                            hasState = true;
                         }
                         contexts.Add(threadState);
                         break;
@@ -197,6 +207,10 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
 
             segments.Sort((x, y) => x.Address.CompareTo(y.Address));
             _segments = segments.ToArray();
+
+            Dictionary<ulong, uint> threadIds = new();
+            foreach (SpecialThreadInfoEntry threadEntry in threadEntries)
+                threadIds[threadEntry.StackPointer] = threadEntry.ThreadId;
 
             Dictionary<uint, thread_state_t> threadContexts = new();
             for (int i = 0; i < contexts.Count; i++)
@@ -211,15 +225,18 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                         esp = contexts[i].arm.__sp;
                         break;
                 }
-                if (threadIds.TryGetValue(esp, out uint threadId))
-                {
+
+                // createdump writes the thread entries in the order of the thread commands. The stack pointer alone does
+                // not identify a thread: several can have a stack pointer of 0.
+                uint threadId;
+                if (i < threadEntries.Count && threadEntries[i].StackPointer == esp)
+                    threadId = threadEntries[i].ThreadId;
+                else if (!threadIds.TryGetValue(esp, out threadId))
+                    threadId = (uint)i; // Use the index as the thread id if the special thread info memory section doesn't exist
+
+                // A malformed dump can still name a thread twice; keep the first rather than fail to load the dump.
+                if (!threadContexts.ContainsKey(threadId))
                     threadContexts.Add(threadId, contexts[i]);
-                }
-                else
-                {
-                    // Use the index as the thread id if the special thread info memory section doesn't exists
-                    threadContexts.Add((uint)i, contexts[i]);
-                }
             }
             Threads = threadContexts.ToImmutableDictionary();
         }
