@@ -97,6 +97,33 @@ namespace Microsoft.Diagnostics.Runtime.Tests
             Assert.Equal(ProcessId, reader.ProcessId);
         }
 
+        // createdump of .NET 10 and 11 leaves 8 bytes behind the thread states of arm64 that can hold anything
+        [Theory]
+        [InlineData(0ul)]
+        [InlineData(0xe3b1b1619219_00ceul)]
+        [InlineData(0xffffffff_00000006ul)]
+        public void BytesBehindTheThreadStatesAreIgnored(ulong trailing)
+        {
+            (uint Id, ulong StackPointer, ulong ProgramCounter)[] threads = { (101, 0x70001000, 1), (102, 0x70002000, 2) };
+            using MemoryStream stream = CreateCoreWithThreads(ThreadInfoAddress, threads, trailing, threads);
+            using MachOCoreReader reader = new("test.core", stream, leaveOpen: false);
+
+            foreach ((uint id, ulong stackPointer, ulong programCounter) in threads)
+                Assert.Equal((stackPointer, programCounter), ReadStackPointerAndProgramCounter(reader, id));
+        }
+
+        [Fact]
+        public void ThreadStateThatDoesNotFitFailsTheDump()
+        {
+            (uint Id, ulong StackPointer, ulong ProgramCounter)[] threads = { (101, 0x70001000, 1) };
+            using MemoryStream stream = CreateCoreWithThreads(ThreadInfoAddress, threads, threads);
+            stream.Position = MachHeaderSize + SegmentCommandSize + 12;
+            stream.Write(System.BitConverter.GetBytes(ArmThreadState64Size), 0, 4);
+            stream.Position = 0;
+
+            Assert.Throws<InvalidDataException>(() => new MachOCoreReader("test.core", stream, leaveOpen: false));
+        }
+
         private static (ulong StackPointer, ulong ProgramCounter) ReadStackPointerAndProgramCounter(MachOCoreReader reader, uint threadId)
         {
             // CONTEXT of winnt.h for ARM64
@@ -110,11 +137,19 @@ namespace Microsoft.Diagnostics.Runtime.Tests
             ulong threadInfoAddress,
             (uint Id, ulong StackPointer, ulong ProgramCounter)[] threads,
             params (uint Id, ulong StackPointer, ulong ProgramCounter)[][] threadInfos)
+            => CreateCoreWithThreads(threadInfoAddress, threads, null, threadInfos);
+
+        private static MemoryStream CreateCoreWithThreads(
+            ulong threadInfoAddress,
+            (uint Id, ulong StackPointer, ulong ProgramCounter)[] threads,
+            ulong? trailing,
+            params (uint Id, ulong StackPointer, ulong ProgramCounter)[][] threadInfos)
         {
+            uint threadCommandSize = ThreadCommandSize + (trailing.HasValue ? 8u : 0);
             MemoryStream stream = new();
             using BinaryWriter writer = new(stream, System.Text.Encoding.UTF8, leaveOpen: true);
 
-            uint commandBytes = checked((uint)threadInfos.Length * SegmentCommandSize + (uint)threads.Length * ThreadCommandSize);
+            uint commandBytes = checked((uint)threadInfos.Length * SegmentCommandSize + (uint)threads.Length * threadCommandSize);
             WriteMachHeader(writer, MachOCoreFileType, checked((uint)threads.Length + (uint)threadInfos.Length), commandBytes);
 
             ulong threadInfoOffset = MachHeaderSize + commandBytes;
@@ -135,13 +170,15 @@ namespace Microsoft.Diagnostics.Runtime.Tests
             foreach ((_, ulong stackPointer, ulong programCounter) in threads)
             {
                 writer.Write(ThreadCommand);
-                writer.Write(ThreadCommandSize);
+                writer.Write(threadCommandSize);
                 writer.Write(ArmThreadState64Flavor);
                 writer.Write(ArmThreadState64Size / 4);
                 writer.Write(new byte[31 * 8]); // x0-x28, fp, lr
                 writer.Write(stackPointer);
                 writer.Write(programCounter);
                 writer.Write(new byte[8]); // cpsr, flags
+                if (trailing.HasValue)
+                    writer.Write(trailing.Value);
             }
 
             byte[] signature = new byte[16];

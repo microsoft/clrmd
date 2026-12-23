@@ -123,6 +123,7 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
 
                     case LoadCommandType.Thread:
                         thread_state_t threadState = default;
+                        bool hasState = false;
                         while (stream.Position < next)
                         {
                             if (next - stream.Position < 8)
@@ -139,7 +140,15 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                             uint flavor = Read<uint>(stream);
                             uint count = Read<uint>(stream);
                             if (count > (ulong)(next - stream.Position) / sizeof(uint))
+                            {
+                                // createdump of .NET 10 and 11 writes a struct that has 8 bytes of alignment in front of
+                                // the arm64 NEON state. That state is read 8 bytes early, which leaves 8 bytes behind it
+                                // that can hold anything.
+                                if (hasState)
+                                    break;
+
                                 throw new InvalidDataException("Mach-O thread state exceeds its load command.");
+                            }
 
                             long stateEnd = stream.Position + (long)count * sizeof(uint);
                             if (Architecture == Architecture.X64 && flavor is Native.x86_THREAD_STATE or Native.x86_FLOAT_STATE or Native.x86_DEBUG_STATE or Native.x86_AVX_STATE or Native.x86_AVX512_STATE)
@@ -187,6 +196,7 @@ namespace Microsoft.Diagnostics.Runtime.MacOS
                                 }
                             }
                             stream.Position = stateEnd;
+                            hasState = true;
                         }
                         contexts.Add(threadState);
                         break;
