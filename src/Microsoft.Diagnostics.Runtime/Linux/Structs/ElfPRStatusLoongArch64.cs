@@ -29,7 +29,7 @@ namespace Microsoft.Diagnostics.Runtime.Utilities
 
         public int FPValid;
 
-        public uint ProcessId => PGrp;
+        public uint ProcessGroupId => PGrp;
 
         public uint ThreadId => Pid;
 

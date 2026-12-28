@@ -77,8 +77,13 @@ namespace Microsoft.Diagnostics.Runtime
         {
             get
             {
+                if (_core.ProcessId is uint processId)
+                    return (int)processId;
+
+                // Without NT_PRPSINFO, the process group is the best guess: createdump stores the process id
+                // there, and pr_pid is the id of a thread, which is not necessarily the main one.
                 foreach (var thread in _core.EnumeratePRStatus())
-                    return (int)thread.Status.ProcessId;
+                    return (int)thread.Status.ProcessGroupId;
 
                 return -1;
             }

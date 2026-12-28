@@ -11,9 +11,10 @@ namespace Microsoft.Diagnostics.Runtime.Utilities
     internal interface IElfPRStatus
     {
         /// <summary>
-        /// The process id associated with this prstatus
+        /// The process group id (pr_pgrp) of this prstatus. This is not necessarily the process id,
+        /// see <see cref="ElfCoreFile.ProcessId"/>.
         /// </summary>
-        uint ProcessId { get; }
+        uint ProcessGroupId { get; }
 
         /// <summary>
         /// The thread id of this prstatus.

@@ -70,6 +70,26 @@ namespace Microsoft.Diagnostics.Runtime.Utilities
                 yield return (thread, registers);
         }
 
+        /// <summary>
+        /// The id of the process this coredump was taken from, as recorded in its NT_PRPSINFO note, or null if
+        /// the coredump does not have one.
+        /// </summary>
+        public uint? ProcessId
+        {
+            get
+            {
+                // Offset of pr_pid in elf_prpsinfo. It follows four chars, pr_flag (an unsigned long), pr_uid and
+                // pr_gid, which are 16 bits each on x86 and arm, and 32 bits each on the 64-bit architectures.
+                int pidOffset = ElfFile.Header.Is64Bit ? 24 : 12;
+
+                foreach (ElfNote note in GetNotes(ElfNoteType.PrpsInfo))
+                    if (note.Name == "CORE" && note.ContentSize >= pidOffset + sizeof(uint))
+                        return note.ReadContents<uint>((ulong)pidOffset);
+
+                return null;
+            }
+        }
+
         private IElfPRStatus ReadPRStatus(ElfNote note, ElfMachine architecture) => architecture switch
         {
             ElfMachine.EM_X86_64 => note.ReadContents<ElfPRStatusX64>(0),
