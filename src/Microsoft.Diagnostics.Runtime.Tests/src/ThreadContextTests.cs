@@ -284,7 +284,34 @@ namespace Microsoft.Diagnostics.Runtime.Tests
             }
         }
 
-        private static MemoryStream CreateElfCore(Architecture architecture, bool includeFloatingPoint)
+        [Theory]
+        [InlineData(Architecture.X64)]
+        [InlineData(Architecture.X86)]
+        [InlineData(Architecture.Arm)]
+        [InlineData(Architecture.Arm64)]
+        [InlineData((Architecture)9)]
+        [InlineData((Architecture)6)]
+        public void ElfCoreReadsProcessIdFromPrpsInfo(Architecture architecture)
+        {
+            // The process id is neither the id of the first thread (42) nor the process group id.
+            using MemoryStream stream = CreateElfCore(architecture, includeFloatingPoint: false, processId: 41, processGroupId: 7);
+            using CoredumpReader reader = new("test.core", stream, leaveOpen: false);
+
+            Assert.Equal(41, reader.ProcessId);
+        }
+
+        [Theory]
+        [InlineData(Architecture.X64)]
+        [InlineData(Architecture.X86)]
+        public void ElfCoreWithoutPrpsInfoFallsBackToProcessGroupId(Architecture architecture)
+        {
+            using MemoryStream stream = CreateElfCore(architecture, includeFloatingPoint: false, processGroupId: 7);
+            using CoredumpReader reader = new("test.core", stream, leaveOpen: false);
+
+            Assert.Equal(7, reader.ProcessId);
+        }
+
+        private static MemoryStream CreateElfCore(Architecture architecture, bool includeFloatingPoint, uint? processId = null, uint processGroupId = 0)
         {
             bool is32 = architecture is Architecture.X86 or Architecture.Arm;
             int wordSize = is32 ? 4 : 8;
@@ -303,10 +330,18 @@ namespace Microsoft.Diagnostics.Runtime.Tests
             using (BinaryWriter writer = new(notes, System.Text.Encoding.UTF8, leaveOpen: true))
             {
                 WriteNote(writer, ElfNoteType.File, new byte[is32 ? 8 : 16]);
+                if (processId is uint pid)
+                {
+                    byte[] info = new byte[is32 ? 124 : 136];
+                    Write(info, is32 ? 12 : 24, pid);
+                    Write(info, is32 ? 20 : 32, processGroupId);
+                    WriteNote(writer, ElfNoteType.PrpsInfo, info);
+                }
                 for (uint tid = 42; tid <= 43; tid++)
                 {
                     byte[] status = new byte[registerOffset + registerCount * wordSize + 4];
                     Write(status, is32 ? 24 : 32, tid);
+                    Write(status, is32 ? 32 : 40, processGroupId);
                     for (int i = 0; i < registerCount; i++)
                     {
                         if (is32)
